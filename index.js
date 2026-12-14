@@ -431,6 +431,7 @@ export function apply(ctx, rawConfig) {
       // Step 2: install new bundle with enabled: false under temporary updater proxy
       let disposeTempProxy = null;
       let savedGitSslBackend;
+      let savedGitConfigParams;
       let gitSslTouched = false;
       let installOk = false;
       let installErrText = null;
@@ -443,10 +444,16 @@ export function apply(ctx, rawConfig) {
         });
         if (process.platform === 'win32' && proxyEnv.active && config.windowsGitSchannel) {
           savedGitSslBackend = process.env.GIT_SSL_BACKEND;
+          savedGitConfigParams = process.env.GIT_CONFIG_PARAMETERS;
           if (!process.env.GIT_SSL_BACKEND) {
             process.env.GIT_SSL_BACKEND = 'schannel';
-            gitSslTouched = true;
           }
+          if (!String(process.env.GIT_CONFIG_PARAMETERS || '').includes('http.sslBackend')) {
+            process.env.GIT_CONFIG_PARAMETERS = savedGitConfigParams
+              ? `${savedGitConfigParams} 'http.sslBackend=schannel'`
+              : "'http.sslBackend=schannel'";
+          }
+          gitSslTouched = true;
         }
 
         const installResult = await pm.installBundle(targetSpec, { enabled: false });
@@ -474,6 +481,11 @@ export function apply(ctx, rawConfig) {
             delete process.env.GIT_SSL_BACKEND;
           } else {
             process.env.GIT_SSL_BACKEND = savedGitSslBackend;
+          }
+          if (savedGitConfigParams === undefined) {
+            delete process.env.GIT_CONFIG_PARAMETERS;
+          } else {
+            process.env.GIT_CONFIG_PARAMETERS = savedGitConfigParams;
           }
         }
         if (disposeTempProxy) {

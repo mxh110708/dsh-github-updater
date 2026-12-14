@@ -1,6 +1,6 @@
 {
   "name": "@mxh110708/dsh-github-updater",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Startup update checker & safe one-click/auto updater for GitHub-installed DeepSeek Harness (DSH) plugins, with built-in system/manual/direct proxy options.",
   "type": "module",
   "main": "./index.js",
