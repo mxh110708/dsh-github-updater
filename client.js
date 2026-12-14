@@ -107,11 +107,14 @@ window.__ModuleLoader__.load({
             loaded: true,
             busyAction: null,
             data,
-            notice: {
-              tone: 'success',
-              text: count > 0 ? `检查完成，发现 ${count} 个插件有更新` : '检查完成，所有 GitHub 插件均为最新',
-            },
+            notice: data.lastError
+              ? { tone: 'error', text: `检查失败: ${data.lastError}` }
+              : {
+                  tone: 'success',
+                  text: count > 0 ? `检查完成，发现 ${count} 个插件有更新` : '检查完成，所有 GitHub 插件均为最新',
+                },
           });
+          scheduleFollowupIfPending(data);
         } catch (err) {
           set({
             busyAction: null,
@@ -436,6 +439,9 @@ window.__ModuleLoader__.load({
           ),
           st.error
             ? h('div', { style: { fontSize: 12, color: '#f87171' } }, st.error)
+            : null,
+          st.data?.lastError && (!st.notice || st.notice.tone !== 'error')
+            ? h('div', { style: { fontSize: 12, color: '#f87171' } }, `检查出错: ${st.data.lastError}`)
             : null,
           st.notice
             ? h(

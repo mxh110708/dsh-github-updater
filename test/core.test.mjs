@@ -14,6 +14,7 @@ import {
   parseGitLsRemoteOutput,
   parsePnpmLockCommits,
   parseWindowsRegOutput,
+  toLaunchEnvMap,
 } from '../core.js';
 
 test('normalizeConfig applies defaults and bounds', () => {
@@ -182,6 +183,12 @@ test('buildUpdaterProxyEnv supports system, manual, and direct modes', () => {
   const directRes = buildUpdaterProxyEnv(normalizeConfig({ proxyMode: 'direct' }), sys);
   assert.equal(directRes.active, false);
   assert.deepEqual(directRes.env, {});
+
+  const envMap = toLaunchEnvMap({ HTTP_PROXY: 'http://127.0.0.1:2080', EMPTY: '   ' });
+  assert.ok(envMap instanceof Map);
+  assert.equal(envMap.get('HTTP_PROXY')?.value, 'http://127.0.0.1:2080');
+  assert.equal(envMap.get('EMPTY'), undefined);
+  assert.equal(toLaunchEnvMap({}).size, 0);
 });
 
 test('parseCommandArgs & formatStatusReport handle all subcommands', () => {

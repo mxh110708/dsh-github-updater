@@ -5,7 +5,6 @@ import { promisify } from 'node:util';
 import z from '@deepseek-ai/schemastery';
 import { brandString } from '@deepseek-ai/dsh-brand';
 import {
-  clearedProxyEnv,
   createRouteDispatcher,
   installProxyFromEnvironment,
 } from '@deepseek-ai/dsh-http-proxy';
@@ -22,6 +21,7 @@ import {
   parseGitLsRemoteOutput,
   parsePnpmLockCommits,
   parseWindowsRegOutput,
+  toLaunchEnvMap,
 } from './core.js';
 
 const execFileAsync = promisify(execFile);
@@ -29,16 +29,7 @@ const WIN_INET_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Intern
 const API_STATUS_PATH = '/api/github-updater/status';
 const API_CHECK_PATH = '/api/github-updater/check';
 const API_UPDATE_PATH = '/api/github-updater/update';
-const PROXY_ENV_KEYS = [
-  'HTTP_PROXY',
-  'HTTPS_PROXY',
-  'ALL_PROXY',
-  'NO_PROXY',
-  'http_proxy',
-  'https_proxy',
-  'all_proxy',
-  'no_proxy',
-];
+const PROXY_ENV_LOWER = new Set(['http_proxy', 'https_proxy', 'all_proxy', 'no_proxy']);
 
 export const name = 'github-updater';
 
@@ -118,11 +109,12 @@ async function detectSystemProxy(logger) {
 }
 
 function buildChildEnvForProxy(proxyEnv, windowsGitSchannel) {
-  const childEnv = { ...process.env };
-  for (const key of PROXY_ENV_KEYS) {
-    delete childEnv[key];
+  const childEnv = {};
+  for (const [key, val] of Object.entries(process.env)) {
+    if (val === undefined) continue;
+    if (PROXY_ENV_LOWER.has(key.toLowerCase())) continue;
+    childEnv[key] = val;
   }
-  Object.assign(childEnv, clearedProxyEnv());
   if (proxyEnv.active) {
     Object.assign(childEnv, proxyEnv.env);
     if (process.platform === 'win32' && windowsGitSchannel && !childEnv.GIT_SSL_BACKEND) {
@@ -148,8 +140,12 @@ async function fetchJsonWithDispatcher(url, dispatcher, timeoutMs = 10000) {
   return res.json();
 }
 
-async function queryRemoteCommitViaGit(parsed, childEnv) {
-  const args = ['ls-remote', parsed.cloneUrl];
+async function queryRemoteCommitViaGit(parsed, childEnv, useSchannel) {
+  const args = [];
+  if (process.platform === 'win32' && useSchannel) {
+    args.push('-c', 'http.sslBackend=schannel');
+  }
+  args.push('ls-remote', parsed.cloneUrl);
   if (parsed.ref) {
     args.push(`refs/heads/${parsed.ref}`, `refs/tags/${parsed.ref}`, `refs/tags/${parsed.ref}^{}`);
   } else {
@@ -258,7 +254,7 @@ export function apply(ctx, rawConfig) {
         lastError = proxyEnv.error;
       }
       const childEnv = buildChildEnvForProxy(proxyEnv, config.windowsGitSchannel);
-      dispatcher = await createRouteDispatcher(proxyEnv.env);
+      dispatcher = await createRouteDispatcher(toLaunchEnvMap(proxyEnv.env));
 
       const allBundles = await pm.listBundles({});
       const profileDir = pm.profile?.dir ?? ctx.get('profileContext')?.dir;
@@ -286,7 +282,11 @@ export function apply(ctx, rawConfig) {
 
         try {
           try {
-            remoteCommit = await queryRemoteCommitViaGit(parsed, childEnv);
+            remoteCommit = await queryRemoteCommitViaGit(
+              parsed,
+              childEnv,
+              proxyEnv.active && config.windowsGitSchannel,
+            );
           } catch (gitErr) {
             ctx.logger?.debug?.(
               `github-updater: git ls-remote failed for ${bundle.name}, falling back to API (${errorMessage(gitErr)})`,
@@ -350,11 +350,9 @@ export function apply(ctx, rawConfig) {
 
       cachedBundles = results;
       lastCheckedAt = new Date().toISOString();
-      return getSnapshot();
     } catch (err) {
       lastError = errorMessage(err);
       ctx.logger?.warn?.(`github-updater: check failed (${lastError})`);
-      return getSnapshot();
     } finally {
       checking = false;
       if (dispatcher) {
@@ -365,6 +363,7 @@ export function apply(ctx, rawConfig) {
         }
       }
     }
+    return getSnapshot();
   }
 
   async function updateSingleInternal(targetName) {
@@ -439,7 +438,7 @@ export function apply(ctx, rawConfig) {
       let newVersion = null;
 
       try {
-        disposeTempProxy = await installProxyFromEnvironment(proxyEnv.env, (msg) => {
+        disposeTempProxy = await installProxyFromEnvironment(toLaunchEnvMap(proxyEnv.env), (msg) => {
           ctx.logger?.warn?.(`github-updater: proxy warning (${msg})`);
         });
         if (process.platform === 'win32' && proxyEnv.active && config.windowsGitSchannel) {
