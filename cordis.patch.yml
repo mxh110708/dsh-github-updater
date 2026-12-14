@@ -1,0 +1,3 @@
+- insert:
+    - id: github-updater
+      name: '@mxh110708/dsh-github-updater'

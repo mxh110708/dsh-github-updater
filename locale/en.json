@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "GitHub Plugin Updater",
+    "description": "Checks GitHub-installed DSH plugins on startup with one-click and optional auto-update, plus built-in system proxy, manual proxy, and direct network modes.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "GitHub 插件更新器",
+    "description": "启动时自动检查 GitHub 安装插件的新版本或新提交，支持一键更新与可选静默自动更新，内置默认系统代理、指定代理地址和直连三种网络模式。",
+    "detail": "docs/DETAIL.md"
+  }
+}
